@@ -1,0 +1,579 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Amazon Sales Dashboard</title>
+<meta name="description" content="Interactive Amazon Sales Analytics Dashboard with real-time charts and filters">
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=IBM+Plex+Mono:wght@300;400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+<style>
+:root{--bg:#0d0d0d;--card:#161616;--border:#252525;--accent:#AAFF00;--green2:#2ECC71;--muted:#1a3a1a;--text:#fff;--label:#888;--header:#111111;--radius:14px;--gap:16px}
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:var(--bg);color:var(--text);font-family:'IBM Plex Mono',monospace;min-height:100vh;overflow-x:hidden}
+h1,h2,h3,h4,.syne{font-family:'Syne',sans-serif}
+::-webkit-scrollbar{width:6px}::-webkit-scrollbar-track{background:var(--bg)}::-webkit-scrollbar-thumb{background:var(--border);border-radius:3px}
+
+/* HEADER */
+.header{position:sticky;top:0;z-index:100;background:var(--header);border-bottom:1px solid var(--border);padding:12px 24px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}
+.header-left{display:flex;align-items:center;gap:12px}
+.logo-box{width:40px;height:40px;border-radius:8px;display:flex;align-items:center;justify-content:center;overflow:hidden;background:#000}
+.logo-box img{width:100%;height:100%;object-fit:contain}
+.header-title{font-family:'Syne',sans-serif;font-size:1.3rem;font-weight:700;color:var(--text)}
+.clock{font-size:.85rem;color:var(--label);font-family:'IBM Plex Mono',monospace;text-align:center;min-width:200px}
+.filters{display:flex;gap:16px;flex-wrap:wrap;align-items:center}
+.filter-group{display:flex;flex-direction:column;gap:4px}
+.filter-label{font-size:.6rem;color:var(--label);text-transform:uppercase;letter-spacing:1px}
+.filter-pills{display:flex;gap:4px}
+.pill{padding:4px 12px;border-radius:20px;background:var(--border);color:var(--label);font-size:.7rem;cursor:pointer;border:1px solid transparent;transition:all .2s;font-family:'IBM Plex Mono',monospace}
+.pill.active{color:var(--accent);border-color:var(--accent);background:rgba(170,255,0,.08)}
+.pill:hover{background:#333}
+
+/* GRID */
+.dashboard{padding:var(--gap) 24px 40px;display:grid;grid-template-columns:repeat(5,1fr);gap:var(--gap);max-width:1600px;margin:0 auto}
+@media(max-width:1100px){.dashboard{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:600px){.dashboard{grid-template-columns:1fr;padding:var(--gap) 12px}}
+
+/* CARDS */
+.card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:16px;display:flex;flex-direction:column;gap:10px;transition:box-shadow .3s,transform .2s;cursor:pointer;position:relative;min-height:320px}
+.card:hover{box-shadow:0 0 20px rgba(170,255,0,.12);transform:translateY(-2px)}
+.card-header{display:flex;justify-content:space-between;align-items:center}
+.card-title{font-family:'Syne',sans-serif;font-size:.9rem;font-weight:700;color:var(--text)}
+.card-subtitle{font-size:.65rem;color:var(--label)}
+.card-icon{width:28px;height:28px;border-radius:50%;border:1px solid var(--border);display:flex;align-items:center;justify-content:center;font-size:.7rem;color:var(--label)}
+.chart-wrap{flex:1;position:relative;min-height:160px}
+.chart-wrap canvas{width:100%!important;max-height:100%}
+
+/* TOGGLE */
+.toggle-row{display:flex;justify-content:space-between;align-items:center;padding:4px 0;font-size:.7rem;color:var(--label)}
+.toggle{position:relative;width:36px;height:20px;cursor:pointer}
+.toggle input{display:none}
+.toggle-slider{position:absolute;inset:0;background:var(--border);border-radius:10px;transition:.3s}
+.toggle input:checked+.toggle-slider{background:var(--accent)}
+.toggle-slider::before{content:'';position:absolute;width:16px;height:16px;border-radius:50%;background:#fff;top:2px;left:2px;transition:.3s}
+.toggle input:checked+.toggle-slider::before{left:18px}
+
+/* LEADERBOARD */
+.leader-row{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid #1a1a1a;font-size:.72rem}
+.leader-icon{width:28px;height:28px;border-radius:50%;background:var(--muted);display:flex;align-items:center;justify-content:center;font-size:.6rem;color:var(--accent);flex-shrink:0}
+.leader-name{flex:1;color:var(--text)}
+.leader-val{color:var(--label);min-width:60px;text-align:right}
+.leader-pct{min-width:40px;text-align:right;font-weight:600}
+.leader-pct.pos{color:var(--accent)}
+.leader-pct.neg{color:#ff4444}
+.leader-spark{width:40px;height:16px;flex-shrink:0}
+
+/* PROGRESS BARS */
+.progress-row{margin:4px 0}
+.progress-label{display:flex;justify-content:space-between;font-size:.68rem;color:var(--label);margin-bottom:3px}
+.progress-bar{height:8px;background:var(--border);border-radius:4px;overflow:hidden}
+.progress-fill{height:100%;border-radius:4px;transition:width .8s ease}
+
+/* KPI PILLS */
+.kpi-row{display:flex;gap:8px;flex-wrap:wrap}
+.kpi-pill{padding:6px 12px;background:#1a1a1a;border-radius:10px;font-size:.7rem;color:var(--label)}
+.kpi-pill strong{color:var(--text)}
+.kpi-pill.accent strong{color:var(--accent)}
+
+/* MONTH PILLS */
+.month-pills{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:6px}
+
+/* MODAL */
+.modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:200;display:none;align-items:center;justify-content:center;backdrop-filter:blur(4px)}
+.modal-overlay.show{display:flex}
+.modal-content{width:90vw;max-width:1200px;height:80vh;background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:32px;position:relative;overflow:auto}
+.modal-close{position:absolute;top:16px;right:16px;width:32px;height:32px;border-radius:50%;background:var(--border);border:none;color:var(--text);font-size:1.1rem;cursor:pointer;display:flex;align-items:center;justify-content:center}
+.modal-close:hover{background:var(--accent);color:#000}
+.modal-chart{width:100%;height:60vh}
+
+/* BADGE */
+.badge{display:inline-block;padding:3px 10px;border-radius:12px;font-size:.65rem;font-weight:600}
+.badge-lime{background:rgba(170,255,0,.15);color:var(--accent)}
+
+/* BUTTONS */
+.btn{padding:6px 16px;border-radius:20px;border:1px solid var(--border);background:transparent;color:var(--label);font-size:.68rem;cursor:pointer;font-family:'IBM Plex Mono',monospace;transition:all .2s}
+.btn:hover{border-color:var(--accent);color:var(--accent)}
+.btn-accent{background:var(--accent);color:#000;border-color:var(--accent);font-weight:600}
+.btn-accent:hover{background:#c5ff4a}
+
+/* CENTER TEXT for donut */
+.donut-center{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);text-align:center;pointer-events:none}
+.donut-center .big{font-family:'Syne',sans-serif;font-size:1.8rem;font-weight:800;color:var(--text)}
+.donut-center .sub{font-size:.65rem;color:var(--label)}
+
+/* GAUGE CARD */
+#gaugeCanvas{display:block;margin:0 auto}
+.gauge-center{text-align:center;margin-top:-20px}
+.gauge-center .big{font-family:'Syne',sans-serif;font-size:2rem;font-weight:800}
+.gauge-center .sub{font-size:.7rem;color:var(--label)}
+
+/* NO DATA */
+.no-data{display:flex;align-items:center;justify-content:center;flex:1;color:var(--label);font-size:.8rem;font-style:italic}
+</style>
+</head>
+<body>
+
+<!-- HEADER -->
+<header class="header" id="mainHeader">
+  <div class="header-left">
+    <div class="logo-box"><img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='12' fill='%23000'/%3E%3Ctext x='50' y='68' text-anchor='middle' font-family='Arial' font-size='60' font-weight='bold' fill='%23FF9900'%3Ea%3C/text%3E%3Cpath d='M25 75 Q50 90 80 70' stroke='%23FF9900' stroke-width='5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E" alt="Amazon"></div>
+    <span class="header-title">Sales Dashboard</span>
+  </div>
+  <div class="clock" id="liveClock"></div>
+  <div class="filters">
+    <div class="filter-group"><span class="filter-label">Region</span><div class="filter-pills" data-filter="region"><span class="pill active" data-val="All">All</span><span class="pill" data-val="East">East</span><span class="pill" data-val="West">West</span><span class="pill" data-val="Central">Central</span><span class="pill" data-val="South">South</span></div></div>
+    <div class="filter-group"><span class="filter-label">Year</span><div class="filter-pills" data-filter="year"><span class="pill active" data-val="All">All</span><span class="pill" data-val="2019">2019</span><span class="pill" data-val="2020">2020</span></div></div>
+    <div class="filter-group"><span class="filter-label">Segment</span><div class="filter-pills" data-filter="segment"><span class="pill active" data-val="All">All</span><span class="pill" data-val="Consumer">Consumer</span><span class="pill" data-val="Corporate">Corporate</span><span class="pill" data-val="Home Office">Home Office</span></div></div>
+    <div class="filter-group"><span class="filter-label">Category</span><div class="filter-pills" data-filter="category"><span class="pill active" data-val="All">All</span><span class="pill" data-val="Furniture">Furniture</span><span class="pill" data-val="Technology">Technology</span><span class="pill" data-val="Office Supplies">Office Supplies</span></div></div>
+  </div>
+</header>
+
+<!-- DASHBOARD GRID -->
+<main class="dashboard">
+
+  <!-- CARD 1: Sales by Category Bubble -->
+  <div class="card" data-card="1">
+    <div class="card-header"><div><div class="card-title">Sales by Category</div><div class="card-subtitle">Compared by Type</div></div><div class="card-icon">☰</div></div>
+    <div class="chart-wrap"><canvas id="chart1"></canvas></div>
+  </div>
+
+  <!-- CARD 2: Profit Rate Donut -->
+  <div class="card" data-card="2">
+    <div class="card-header"><div><div class="card-title">Profit Rate</div><div class="card-subtitle">Margin Analysis</div></div><div class="card-icon">◉</div></div>
+    <div class="chart-wrap" style="position:relative"><canvas id="chart2"></canvas><div class="donut-center"><div class="big" id="donutPct">0%</div><div class="sub">of Sales</div></div></div>
+    <button class="btn btn-accent" onclick="refreshDashboard()" style="align-self:flex-start">Reload Data</button>
+    <div class="toggle-row"><span>Include Returns</span><label class="toggle"><input type="checkbox" checked data-toggle="returns"><span class="toggle-slider"></span></label></div>
+    <div class="toggle-row"><span>Show Negatives</span><label class="toggle"><input type="checkbox" data-toggle="negatives"><span class="toggle-slider"></span></label></div>
+    <div class="toggle-row"><span>Tax Adjusted</span><label class="toggle"><input type="checkbox" checked data-toggle="tax"><span class="toggle-slider"></span></label></div>
+  </div>
+
+  <!-- CARD 3: Monthly Revenue Trend -->
+  <div class="card" data-card="3">
+    <div class="card-header"><div><div class="card-title">Monthly Revenue</div><div class="card-subtitle" id="card3sub">Results: 5,901 | Period: 2019–2020</div></div><div class="card-icon">📈</div></div>
+    <div class="chart-wrap"><canvas id="chart3"></canvas></div>
+    <div class="toggle-row"><span>Online Orders</span><label class="toggle"><input type="checkbox" checked data-toggle="online"><span class="toggle-slider"></span></label></div>
+    <div class="toggle-row"><span>COD Orders</span><label class="toggle"><input type="checkbox" checked data-toggle="cod"><span class="toggle-slider"></span></label></div>
+    <div class="toggle-row"><span>Card Orders</span><label class="toggle"><input type="checkbox" checked data-toggle="cards"><span class="toggle-slider"></span></label></div>
+  </div>
+
+  <!-- CARD 4: Top 6 States -->
+  <div class="card" data-card="4">
+    <div class="card-header"><div><div class="card-title">Top 6 States</div><div class="card-subtitle">By Sales Volume</div></div><div class="card-icon">⊕</div></div>
+    <div id="leaderboard" style="flex:1;overflow-y:auto"></div>
+  </div>
+
+  <!-- CARD 5: Orders by Ship Mode -->
+  <div class="card" data-card="5">
+    <div class="card-header"><div><div class="card-title">Orders by Ship Mode</div><div class="card-subtitle">Count & Revenue</div></div><div class="card-icon">▦</div></div>
+    <div class="chart-wrap"><canvas id="chart5"></canvas></div>
+  </div>
+
+  <!-- CARD 6: Sales Over Time / My Sales -->
+  <div class="card" data-card="6">
+    <div class="card-header"><div><div class="card-title">My Sales</div><div class="card-subtitle">Monthly Breakdown</div></div><div class="card-icon">▤</div></div>
+    <div class="filter-pills month-pills" data-filter="saleyear"><span class="pill active" data-val="2019">2019</span><span class="pill" data-val="2020">2020</span></div>
+    <div class="chart-wrap"><canvas id="chart6"></canvas></div>
+    <div style="height:50px;position:relative"><canvas id="chart6spark"></canvas></div>
+  </div>
+
+  <!-- CARD 7: Customer Segment Profile -->
+  <div class="card" data-card="7">
+    <div class="card-header"><div><div class="card-title">Segments</div><div class="card-subtitle">Customer Profile</div></div><div style="display:flex;gap:4px"><button class="btn">Details</button><button class="btn">Export</button></div></div>
+    <div style="text-align:center;margin:8px 0"><div style="width:50px;height:50px;border-radius:50%;background:var(--muted);margin:0 auto;display:flex;align-items:center;justify-content:center;font-size:1.4rem">👤</div></div>
+    <div id="segmentBars"></div>
+    <div style="border-top:1px solid var(--border);padding-top:8px;margin-top:auto">
+      <div class="card-subtitle" style="margin-bottom:6px">Payment Mode Split</div>
+      <div id="paymentSplit" class="kpi-row"></div>
+    </div>
+  </div>
+
+  <!-- CARD 8: Profit Gauge -->
+  <div class="card" data-card="8">
+    <div class="card-header"><div><div class="card-title">Profit Gauge</div><div class="card-subtitle">Radial Indicator</div></div><div class="card-icon">✦</div></div>
+    <div class="chart-wrap" style="display:flex;align-items:center;justify-content:center"><canvas id="gaugeCanvas" width="220" height="220"></canvas></div>
+    <div class="gauge-center"><div class="big" id="gaugePct">0%</div><div class="sub">Total Profit</div><div class="syne" id="gaugeAmt" style="font-size:.9rem;margin-top:2px">$0</div></div>
+    <div style="text-align:center"><span class="badge badge-lime">+2.3% vs avg</span></div>
+  </div>
+
+  <!-- CARD 9: Profit vs Sales Flow -->
+  <div class="card" data-card="9">
+    <div class="card-header"><div><div class="card-title">Income Flow</div><div class="card-subtitle">Sales · Profit · Quantity</div></div><div class="card-icon">〰</div></div>
+    <div class="chart-wrap"><canvas id="chart9"></canvas></div>
+    <div class="kpi-row"><div class="kpi-pill accent"><strong id="kpi9a">$0</strong> this quarter</div><div class="kpi-pill accent"><strong id="kpi9b">+0%</strong> vs last</div></div>
+  </div>
+
+  <!-- CARD 10: Sales Report Scatter -->
+  <div class="card" data-card="10">
+    <div class="card-header"><div><div class="card-title">Sales Report</div><div class="card-subtitle">Sales vs Profit</div></div><div class="card-icon">⊙</div></div>
+    <div class="kpi-row" style="margin-bottom:4px"><div class="kpi-pill">Monthly Avg: <strong id="kpi10a">$0</strong></div><div class="kpi-pill">Annual: <strong id="kpi10b">$0</strong></div></div>
+    <div class="chart-wrap"><canvas id="chart10"></canvas></div>
+  </div>
+
+</main>
+
+<!-- MODAL -->
+<div class="modal-overlay" id="modal"><div class="modal-content"><button class="modal-close" id="modalClose">✕</button><h3 class="syne" id="modalTitle" style="margin-bottom:16px"></h3><div class="modal-chart"><canvas id="modalChart"></canvas></div></div></div>
+
+<script>
+const amazonData=[
+{oid:"IN-2019-1001",odate:"01/06/2019",sdate:"01/10/2019",smode:"Standard Class",cust:"Aaron Bergman",seg:"Consumer",country:"India",city:"Mumbai",state:"Maharashtra",region:"West",cat:"Technology",subcat:"Phones",prod:"Samsung Galaxy",sales:1045.6,qty:3,profit:125.5,ret:"No",pay:"Online"},
+{oid:"IN-2019-1002",odate:"01/22/2019",sdate:"01/26/2019",smode:"First Class",cust:"Beth Foster",seg:"Corporate",country:"India",city:"Delhi",state:"Delhi",region:"Central",cat:"Furniture",subcat:"Chairs",prod:"Office Chair Pro",sales:2340.0,qty:5,profit:-45.2,ret:"Yes",pay:"Cards"},
+{oid:"IN-2019-1003",odate:"02/10/2019",sdate:"02/14/2019",smode:"Second Class",cust:"Carol Diaz",seg:"Home Office",country:"India",city:"Bangalore",state:"Karnataka",region:"South",cat:"Office Supplies",subcat:"Binders",prod:"Avery Binder Set",sales:320.5,qty:12,profit:98.3,ret:"No",pay:"COD"},
+{oid:"IN-2019-1004",odate:"02/18/2019",sdate:"02/22/2019",smode:"Same Day",cust:"Dan Evans",seg:"Consumer",country:"India",city:"Hyderabad",state:"Telangana",region:"South",cat:"Technology",subcat:"Accessories",prod:"Logitech Mouse",sales:89.9,qty:2,profit:34.2,ret:"No",pay:"Online"},
+{oid:"IN-2019-1005",odate:"03/05/2019",sdate:"03/09/2019",smode:"Standard Class",cust:"Eve Garcia",seg:"Corporate",country:"India",city:"Chennai",state:"Tamil Nadu",region:"South",cat:"Furniture",subcat:"Tables",prod:"Wooden Table Set",sales:1890.0,qty:1,profit:210.5,ret:"No",pay:"Cards"},
+{oid:"IN-2019-1006",odate:"03/25/2019",sdate:"03/30/2019",smode:"First Class",cust:"Frank Hill",seg:"Consumer",country:"India",city:"Pune",state:"Maharashtra",region:"West",cat:"Office Supplies",subcat:"Paper",prod:"HP Printer Paper",sales:145.8,qty:8,profit:42.1,ret:"No",pay:"Online"},
+{oid:"IN-2019-1007",odate:"04/12/2019",sdate:"04/16/2019",smode:"Second Class",cust:"Grace Kim",seg:"Home Office",country:"India",city:"Jaipur",state:"Rajasthan",region:"Central",cat:"Technology",subcat:"Phones",prod:"Apple iPhone",sales:3200.0,qty:1,profit:380.0,ret:"No",pay:"Cards"},
+{oid:"IN-2019-1008",odate:"05/01/2019",sdate:"05/05/2019",smode:"Standard Class",cust:"Harry Lee",seg:"Consumer",country:"India",city:"Ahmedabad",state:"Gujarat",region:"West",cat:"Office Supplies",subcat:"Storage",prod:"File Cabinet",sales:420.3,qty:4,profit:65.8,ret:"No",pay:"COD"},
+{oid:"IN-2019-1009",odate:"05/20/2019",sdate:"05/24/2019",smode:"Same Day",cust:"Ivy Moore",seg:"Corporate",country:"India",city:"Lucknow",state:"Uttar Pradesh",region:"Central",cat:"Furniture",subcat:"Furnishings",prod:"Desk Lamp Set",sales:175.0,qty:6,profit:52.5,ret:"No",pay:"Online"},
+{oid:"IN-2019-1010",odate:"06/14/2019",sdate:"06/18/2019",smode:"Standard Class",cust:"Jack Nelson",seg:"Consumer",country:"India",city:"Kolkata",state:"West Bengal",region:"East",cat:"Technology",subcat:"Machines",prod:"HP Printer Pro",sales:890.0,qty:1,profit:-23.4,ret:"Yes",pay:"Cards"},
+{oid:"IN-2019-1011",odate:"07/03/2019",sdate:"07/08/2019",smode:"First Class",cust:"Karen Patel",seg:"Home Office",country:"India",city:"Nagpur",state:"Maharashtra",region:"West",cat:"Office Supplies",subcat:"Art",prod:"Sharpie Markers",sales:56.4,qty:15,profit:28.2,ret:"No",pay:"COD"},
+{oid:"IN-2019-1012",odate:"07/28/2019",sdate:"08/01/2019",smode:"Standard Class",cust:"Leo Quinn",seg:"Consumer",country:"India",city:"Patna",state:"Bihar",region:"East",cat:"Furniture",subcat:"Bookcases",prod:"Bookcase Oak",sales:1200.0,qty:2,profit:145.0,ret:"No",pay:"Online"},
+{oid:"IN-2019-1013",odate:"08/15/2019",sdate:"08/19/2019",smode:"Second Class",cust:"Mia Ross",seg:"Corporate",country:"India",city:"Indore",state:"Madhya Pradesh",region:"Central",cat:"Technology",subcat:"Copiers",prod:"Canon Copier",sales:4500.0,qty:1,profit:890.0,ret:"No",pay:"Cards"},
+{oid:"IN-2019-1014",odate:"09/09/2019",sdate:"09/14/2019",smode:"Standard Class",cust:"Nathan Scott",seg:"Consumer",country:"India",city:"Bhopal",state:"Madhya Pradesh",region:"Central",cat:"Office Supplies",subcat:"Envelopes",prod:"Envelope Pack",sales:34.5,qty:20,profit:17.2,ret:"No",pay:"COD"},
+{oid:"IN-2019-1015",odate:"09/28/2019",sdate:"10/02/2019",smode:"Same Day",cust:"Olivia Turner",seg:"Home Office",country:"India",city:"Surat",state:"Gujarat",region:"West",cat:"Furniture",subcat:"Chairs",prod:"Ergonomic Chair",sales:1680.0,qty:2,profit:234.5,ret:"No",pay:"Online"},
+{oid:"IN-2019-1016",odate:"10/05/2019",sdate:"10/10/2019",smode:"First Class",cust:"Peter Upton",seg:"Consumer",country:"India",city:"Visakhapatnam",state:"Andhra Pradesh",region:"South",cat:"Technology",subcat:"Phones",prod:"OnePlus 7T",sales:780.0,qty:2,profit:156.0,ret:"No",pay:"Cards"},
+{oid:"IN-2019-1017",odate:"10/22/2019",sdate:"10/26/2019",smode:"Standard Class",cust:"Quinn Vale",seg:"Corporate",country:"India",city:"Kanpur",state:"Uttar Pradesh",region:"Central",cat:"Office Supplies",subcat:"Labels",prod:"Avery Labels",sales:28.9,qty:10,profit:14.5,ret:"No",pay:"Online"},
+{oid:"IN-2019-1018",odate:"11/08/2019",sdate:"11/12/2019",smode:"Second Class",cust:"Rachel West",seg:"Consumer",country:"India",city:"Chandigarh",state:"Punjab",region:"East",cat:"Furniture",subcat:"Tables",prod:"Conference Table",sales:3450.0,qty:1,profit:-120.5,ret:"Yes",pay:"COD"},
+{oid:"IN-2019-1019",odate:"11/25/2019",sdate:"11/29/2019",smode:"Standard Class",cust:"Sam Young",seg:"Home Office",country:"India",city:"Guwahati",state:"Assam",region:"East",cat:"Technology",subcat:"Accessories",prod:"Wireless Keyboard",sales:125.0,qty:3,profit:37.5,ret:"No",pay:"Cards"},
+{oid:"IN-2019-1020",odate:"12/10/2019",sdate:"12/14/2019",smode:"First Class",cust:"Tina Zhang",seg:"Consumer",country:"India",city:"Coimbatore",state:"Tamil Nadu",region:"South",cat:"Office Supplies",subcat:"Fasteners",prod:"Stapler Set",sales:42.0,qty:7,profit:21.0,ret:"No",pay:"Online"},
+{oid:"IN-2019-1021",odate:"12/20/2019",sdate:"12/24/2019",smode:"Standard Class",cust:"Uma Blake",seg:"Corporate",country:"India",city:"Vadodara",state:"Gujarat",region:"West",cat:"Technology",subcat:"Machines",prod:"Brother Printer",sales:560.0,qty:1,profit:92.4,ret:"No",pay:"COD"},
+{oid:"IN-2019-1022",odate:"04/30/2019",sdate:"05/04/2019",smode:"Same Day",cust:"Victor Cruz",seg:"Consumer",country:"India",city:"Ranchi",state:"Jharkhand",region:"East",cat:"Furniture",subcat:"Furnishings",prod:"Wall Shelf",sales:210.0,qty:3,profit:63.0,ret:"No",pay:"Online"},
+{oid:"IN-2019-1023",odate:"06/22/2019",sdate:"06/27/2019",smode:"Standard Class",cust:"Wendy Dunn",seg:"Home Office",country:"India",city:"Thiruvananthapuram",state:"Kerala",region:"South",cat:"Office Supplies",subcat:"Appliances",prod:"Electric Kettle",sales:95.0,qty:2,profit:19.0,ret:"No",pay:"Cards"},
+{oid:"IN-2019-1024",odate:"08/05/2019",sdate:"08/09/2019",smode:"First Class",cust:"Xavier Ford",seg:"Corporate",country:"India",city:"Agra",state:"Uttar Pradesh",region:"Central",cat:"Technology",subcat:"Phones",prod:"Samsung Note",sales:1550.0,qty:1,profit:232.5,ret:"No",pay:"Online"},
+{oid:"IN-2019-1025",odate:"11/15/2019",sdate:"11/20/2019",smode:"Second Class",cust:"Yara Green",seg:"Consumer",country:"India",city:"Varanasi",state:"Uttar Pradesh",region:"Central",cat:"Furniture",subcat:"Chairs",prod:"Mesh Office Chair",sales:720.0,qty:2,profit:108.0,ret:"No",pay:"COD"},
+{oid:"IN-2020-2001",odate:"01/08/2020",sdate:"01/12/2020",smode:"Standard Class",cust:"Aaron Bergman",seg:"Consumer",country:"India",city:"Mumbai",state:"Maharashtra",region:"West",cat:"Technology",subcat:"Phones",prod:"Google Pixel 4",sales:1280.0,qty:2,profit:192.0,ret:"No",pay:"Online"},
+{oid:"IN-2020-2002",odate:"01/25/2020",sdate:"01/30/2020",smode:"First Class",cust:"Beth Foster",seg:"Corporate",country:"India",city:"Delhi",state:"Delhi",region:"Central",cat:"Office Supplies",subcat:"Binders",prod:"Wilson Binders",sales:245.0,qty:10,profit:73.5,ret:"No",pay:"Cards"},
+{oid:"IN-2020-2003",odate:"02/14/2020",sdate:"02/18/2020",smode:"Standard Class",cust:"Carol Diaz",seg:"Home Office",country:"India",city:"Bangalore",state:"Karnataka",region:"South",cat:"Furniture",subcat:"Tables",prod:"Standing Desk",sales:2100.0,qty:1,profit:315.0,ret:"No",pay:"Online"},
+{oid:"IN-2020-2004",odate:"03/02/2020",sdate:"03/06/2020",smode:"Same Day",cust:"Dan Evans",seg:"Consumer",country:"India",city:"Hyderabad",state:"Telangana",region:"South",cat:"Technology",subcat:"Accessories",prod:"USB Hub Pro",sales:65.0,qty:4,profit:26.0,ret:"No",pay:"COD"},
+{oid:"IN-2020-2005",odate:"03/18/2020",sdate:"03/22/2020",smode:"Second Class",cust:"Eve Garcia",seg:"Corporate",country:"India",city:"Chennai",state:"Tamil Nadu",region:"South",cat:"Office Supplies",subcat:"Paper",prod:"A4 Paper Ream",sales:180.0,qty:15,profit:54.0,ret:"No",pay:"Cards"},
+{oid:"IN-2020-2006",odate:"04/05/2020",sdate:"04/10/2020",smode:"Standard Class",cust:"Frank Hill",seg:"Consumer",country:"India",city:"Pune",state:"Maharashtra",region:"West",cat:"Furniture",subcat:"Bookcases",prod:"Metal Bookcase",sales:890.0,qty:2,profit:133.5,ret:"No",pay:"Online"},
+{oid:"IN-2020-2007",odate:"04/22/2020",sdate:"04/26/2020",smode:"First Class",cust:"Grace Kim",seg:"Home Office",country:"India",city:"Jaipur",state:"Rajasthan",region:"Central",cat:"Technology",subcat:"Copiers",prod:"Epson Scanner",sales:1850.0,qty:1,profit:370.0,ret:"No",pay:"COD"},
+{oid:"IN-2020-2008",odate:"05/10/2020",sdate:"05/14/2020",smode:"Standard Class",cust:"Harry Lee",seg:"Consumer",country:"India",city:"Ahmedabad",state:"Gujarat",region:"West",cat:"Office Supplies",subcat:"Storage",prod:"Drawer Organizer",sales:310.0,qty:5,profit:62.0,ret:"No",pay:"Cards"},
+{oid:"IN-2020-2009",odate:"05/28/2020",sdate:"06/01/2020",smode:"Same Day",cust:"Ivy Moore",seg:"Corporate",country:"India",city:"Lucknow",state:"Uttar Pradesh",region:"Central",cat:"Furniture",subcat:"Furnishings",prod:"Curtain Set",sales:145.0,qty:4,profit:29.0,ret:"No",pay:"Online"},
+{oid:"IN-2020-2010",odate:"06/15/2020",sdate:"06/19/2020",smode:"Standard Class",cust:"Jack Nelson",seg:"Consumer",country:"India",city:"Kolkata",state:"West Bengal",region:"East",cat:"Technology",subcat:"Machines",prod:"Laser Printer",sales:1100.0,qty:1,profit:165.0,ret:"No",pay:"COD"},
+{oid:"IN-2020-2011",odate:"07/03/2020",sdate:"07/08/2020",smode:"Second Class",cust:"Karen Patel",seg:"Home Office",country:"India",city:"Nagpur",state:"Maharashtra",region:"West",cat:"Office Supplies",subcat:"Art",prod:"Colored Pencils",sales:38.5,qty:20,profit:19.2,ret:"No",pay:"Online"},
+{oid:"IN-2020-2012",odate:"07/20/2020",sdate:"07/24/2020",smode:"Standard Class",cust:"Leo Quinn",seg:"Consumer",country:"India",city:"Patna",state:"Bihar",region:"East",cat:"Furniture",subcat:"Chairs",prod:"Recliner Chair",sales:1540.0,qty:1,profit:-85.0,ret:"Yes",pay:"Cards"},
+{oid:"IN-2020-2013",odate:"08/08/2020",sdate:"08/12/2020",smode:"First Class",cust:"Mia Ross",seg:"Corporate",country:"India",city:"Indore",state:"Madhya Pradesh",region:"Central",cat:"Technology",subcat:"Phones",prod:"Xiaomi Redmi",sales:450.0,qty:3,profit:90.0,ret:"No",pay:"COD"},
+{oid:"IN-2020-2014",odate:"08/25/2020",sdate:"08/30/2020",smode:"Standard Class",cust:"Nathan Scott",seg:"Consumer",country:"India",city:"Bhopal",state:"Madhya Pradesh",region:"Central",cat:"Office Supplies",subcat:"Envelopes",prod:"Padded Mailers",sales:52.0,qty:25,profit:26.0,ret:"No",pay:"Online"},
+{oid:"IN-2020-2015",odate:"09/10/2020",sdate:"09/14/2020",smode:"Same Day",cust:"Olivia Turner",seg:"Home Office",country:"India",city:"Surat",state:"Gujarat",region:"West",cat:"Furniture",subcat:"Tables",prod:"Coffee Table",sales:480.0,qty:2,profit:72.0,ret:"No",pay:"Cards"},
+{oid:"IN-2020-2016",odate:"09/28/2020",sdate:"10/02/2020",smode:"Second Class",cust:"Peter Upton",seg:"Consumer",country:"India",city:"Visakhapatnam",state:"Andhra Pradesh",region:"South",cat:"Technology",subcat:"Accessories",prod:"Webcam HD",sales:210.0,qty:2,profit:63.0,ret:"No",pay:"Online"},
+{oid:"IN-2020-2017",odate:"10/12/2020",sdate:"10/16/2020",smode:"Standard Class",cust:"Quinn Vale",seg:"Corporate",country:"India",city:"Kanpur",state:"Uttar Pradesh",region:"Central",cat:"Office Supplies",subcat:"Labels",prod:"Shipping Labels",sales:45.0,qty:12,profit:22.5,ret:"No",pay:"COD"},
+{oid:"IN-2020-2018",odate:"10/28/2020",sdate:"11/01/2020",smode:"First Class",cust:"Rachel West",seg:"Consumer",country:"India",city:"Chandigarh",state:"Punjab",region:"East",cat:"Furniture",subcat:"Furnishings",prod:"Picture Frames",sales:125.0,qty:8,profit:37.5,ret:"No",pay:"Cards"},
+{oid:"IN-2020-2019",odate:"11/10/2020",sdate:"11/14/2020",smode:"Standard Class",cust:"Sam Young",seg:"Home Office",country:"India",city:"Guwahati",state:"Assam",region:"East",cat:"Technology",subcat:"Machines",prod:"Thermal Printer",sales:680.0,qty:1,profit:102.0,ret:"No",pay:"Online"},
+{oid:"IN-2020-2020",odate:"11/25/2020",sdate:"11/29/2020",smode:"Same Day",cust:"Tina Zhang",seg:"Consumer",country:"India",city:"Coimbatore",state:"Tamil Nadu",region:"South",cat:"Office Supplies",subcat:"Appliances",prod:"Paper Shredder",sales:340.0,qty:1,profit:68.0,ret:"No",pay:"COD"},
+{oid:"IN-2020-2021",odate:"12/05/2020",sdate:"12/09/2020",smode:"Standard Class",cust:"Uma Blake",seg:"Corporate",country:"India",city:"Vadodara",state:"Gujarat",region:"West",cat:"Technology",subcat:"Copiers",prod:"HP LaserJet",sales:2800.0,qty:1,profit:420.0,ret:"No",pay:"Cards"},
+{oid:"IN-2020-2022",odate:"12/18/2020",sdate:"12/22/2020",smode:"First Class",cust:"Victor Cruz",seg:"Consumer",country:"India",city:"Ranchi",state:"Jharkhand",region:"East",cat:"Furniture",subcat:"Chairs",prod:"Gaming Chair",sales:1320.0,qty:1,profit:198.0,ret:"No",pay:"Online"},
+{oid:"IN-2020-2023",odate:"06/30/2020",sdate:"07/04/2020",smode:"Standard Class",cust:"Wendy Dunn",seg:"Home Office",country:"India",city:"Thiruvananthapuram",state:"Kerala",region:"South",cat:"Office Supplies",subcat:"Binders",prod:"Ring Binder Set",sales:165.0,qty:8,profit:49.5,ret:"No",pay:"Cards"},
+{oid:"IN-2020-2024",odate:"02/28/2020",sdate:"03/03/2020",smode:"Second Class",cust:"Xavier Ford",seg:"Corporate",country:"India",city:"Agra",state:"Uttar Pradesh",region:"Central",cat:"Furniture",subcat:"Bookcases",prod:"Glass Bookcase",sales:1650.0,qty:1,profit:247.5,ret:"No",pay:"Online"},
+{oid:"IN-2020-2025",odate:"08/18/2020",sdate:"08/22/2020",smode:"First Class",cust:"Yara Green",seg:"Consumer",country:"India",city:"Varanasi",state:"Uttar Pradesh",region:"Central",cat:"Technology",subcat:"Phones",prod:"Oppo Reno",sales:520.0,qty:2,profit:78.0,ret:"No",pay:"COD"}
+];
+
+// GLOBALS
+let filters={region:'All',year:'All',segment:'All',category:'All',saleyear:'2019'};
+let charts={};
+const C=(...a)=>a;
+const months=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const quarters=['Q1-19','Q2-19','Q3-19','Q4-19','Q1-20','Q2-20','Q3-20','Q4-20'];
+
+// Chart.js defaults
+Chart.defaults.color='#888888';
+Chart.defaults.font.family='IBM Plex Mono';
+Chart.defaults.plugins.legend.labels.usePointStyle=true;
+Chart.defaults.plugins.tooltip.backgroundColor='#1a1a1a';
+Chart.defaults.plugins.tooltip.borderColor='#AAFF00';
+Chart.defaults.plugins.tooltip.borderWidth=1;
+Chart.defaults.plugins.tooltip.titleFont={family:'Syne'};
+Chart.defaults.plugins.tooltip.bodyFont={family:'IBM Plex Mono'};
+Chart.defaults.animation={duration:800};
+
+// FILTER DATA
+function fd(){
+  return amazonData.filter(d=>{
+    const yr=d.odate.split('/')[2];
+    if(filters.region!=='All'&&d.region!==filters.region)return false;
+    if(filters.year!=='All'&&yr!==filters.year)return false;
+    if(filters.segment!=='All'&&d.seg!==filters.segment)return false;
+    if(filters.category!=='All'&&d.cat!==filters.category)return false;
+    return true;
+  });
+}
+
+// UTILS
+function sum(arr,k){return arr.reduce((s,d)=>s+(d[k]||0),0)}
+function fmt(n){return n>=1e6?'$'+(n/1e6).toFixed(1)+'M':n>=1e3?'$'+Math.round(n).toLocaleString():'$'+n.toFixed(0)}
+function pct(n,t){return t?((n/t)*100).toFixed(1)+'%':'0%'}
+function getMonth(d){return parseInt(d.odate.split('/')[0])-1}
+function getYear(d){return d.odate.split('/')[2]}
+function getQ(d){const m=getMonth(d),y=getYear(d);const qi=Math.floor(m/3);return(y==='2019'?qi:qi+4)}
+
+// COUNT-UP ANIMATION
+function countUp(el,target,prefix='',suffix='',dur=300){
+  const start=performance.now();const startVal=0;
+  function tick(now){
+    const p=Math.min((now-start)/dur,1);
+    const ease=1-Math.pow(1-p,3);
+    const v=Math.round(startVal+ease*(target-startVal));
+    el.textContent=prefix+(v>=1000?v.toLocaleString():v)+suffix;
+    if(p<1)requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+}
+
+// CLOCK
+function updateClock(){
+  const now=new Date();
+  document.getElementById('liveClock').textContent=now.toLocaleDateString('en-US',{weekday:'long',year:'numeric',month:'long',day:'numeric'})+' · '+now.toLocaleTimeString('en-US');
+}
+setInterval(updateClock,1000);updateClock();
+
+// DESTROY & RECREATE CHART HELPER
+function makeChart(id,cfg){
+  if(charts[id]){charts[id].destroy()}
+  const ctx=document.getElementById(id);
+  if(!ctx)return null;
+  charts[id]=new Chart(ctx,cfg);
+  return charts[id];
+}
+
+// ═══════════════════════════════════════
+// CARD 1: BUBBLE CHART
+// ═══════════════════════════════════════
+function renderCard1(){
+  const data=fd();
+  const cats=['Furniture','Technology','Office Supplies'];
+  const colors=['#AAFF00','#2ECC71','#1a6640'];
+  const vals=cats.map(c=>sum(data.filter(d=>d.cat===c),'sales'));
+  const maxV=Math.max(...vals,1);
+  makeChart('chart1',{type:'bubble',data:{datasets:cats.map((c,i)=>({label:c,data:[{x:i+1,y:vals[i],r:Math.max(8,vals[i]/maxV*40)}],backgroundColor:colors[i]+'aa',borderColor:colors[i],borderWidth:2}))},options:{responsive:true,maintainAspectRatio:false,scales:{x:{display:false},y:{display:false}},plugins:{legend:{display:true,position:'bottom',labels:{font:{size:10}}},tooltip:{callbacks:{label:ctx=>ctx.dataset.label+': '+fmt(ctx.parsed.y)}}}}});
+}
+
+// ═══════════════════════════════════════
+// CARD 2: DONUT CHART
+// ═══════════════════════════════════════
+function renderCard2(){
+  const data=fd();
+  const totalSales=sum(data,'sales');
+  const totalProfit=sum(data,'profit');
+  const rate=totalSales?((totalProfit/totalSales)*100):0;
+  countUp(document.getElementById('donutPct'),Math.round(rate*10)/10,'','%',300);
+  makeChart('chart2',{type:'doughnut',data:{labels:['Profit','Cost'],datasets:[{data:[Math.max(0,totalProfit),totalSales-Math.max(0,totalProfit)],backgroundColor:['#AAFF00','#252525'],borderWidth:0,cutout:'75%'}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:ctx=>ctx.label+': '+fmt(ctx.parsed)}}}}});
+}
+
+// ═══════════════════════════════════════
+// CARD 3: AREA CHART
+// ═══════════════════════════════════════
+function renderCard3(){
+  const data=fd();
+  const labels=[];const vals=[];
+  for(let y=2019;y<=2020;y++)for(let m=0;m<12;m++){
+    labels.push(months[m]+' '+String(y).slice(2));
+    const md=data.filter(d=>getYear(d)===String(y)&&getMonth(d)===m);
+    // filter by payment toggles
+    const onT=document.querySelector('[data-toggle="online"]')?.checked;
+    const codT=document.querySelector('[data-toggle="cod"]')?.checked;
+    const cardT=document.querySelector('[data-toggle="cards"]')?.checked;
+    const fmd=md.filter(d=>{
+      if(d.pay==='Online'&&!onT)return false;
+      if(d.pay==='COD'&&!codT)return false;
+      if(d.pay==='Cards'&&!cardT)return false;
+      return true;
+    });
+    vals.push(sum(fmd,'sales'));
+  }
+  const ctx=document.getElementById('chart3');
+  const chart3=makeChart('chart3',{type:'line',data:{labels,datasets:[{label:'Revenue',data:vals,fill:true,backgroundColor:'rgba(170,255,0,0.15)',borderColor:'#AAFF00',borderWidth:2,tension:.4,pointRadius:0}]},options:{responsive:true,maintainAspectRatio:false,scales:{x:{ticks:{font:{size:8},maxRotation:45},grid:{color:'#1a1a1a'}},y:{ticks:{callback:v=>fmt(v),font:{size:9}},grid:{color:'#1a1a1a'}}},plugins:{legend:{display:false}}}});
+  document.getElementById('card3sub').textContent='Results: '+data.length+' | Period: 2019–2020';
+}
+
+// ═══════════════════════════════════════
+// CARD 4: LEADERBOARD
+// ═══════════════════════════════════════
+function renderCard4(){
+  const data=fd();
+  const stateMap={};
+  data.forEach(d=>{stateMap[d.state]=(stateMap[d.state]||0)+d.sales});
+  const sorted=Object.entries(stateMap).sort((a,b)=>b[1]-a[1]).slice(0,6);
+  const total=sum(data,'sales');
+  const el=document.getElementById('leaderboard');
+  if(!sorted.length){el.innerHTML='<div class="no-data">No data for selection</div>';return}
+  el.innerHTML=sorted.map(([st,v])=>{
+    const p=total?(v/total*100):0;
+    const cls=p>=0?'pos':'neg';
+    const sparkPts=[v*.6,v*.8,v,v*.9,v*.95].map((sv,i)=>{const x=i*10;const y=16-sv/v*14;return `${x},${y}`}).join(' ');
+    return `<div class="leader-row"><div class="leader-icon">${st.slice(0,2)}</div><div class="leader-name">${st}</div><div class="leader-val">${fmt(v)}</div><div class="leader-pct ${cls}">${p.toFixed(1)}%</div><svg class="leader-spark" viewBox="0 0 40 16"><polyline points="${sparkPts}" fill="none" stroke="#AAFF00" stroke-width="1.5"/></svg></div>`
+  }).join('');
+}
+
+// ═══════════════════════════════════════
+// CARD 5: GROUPED BAR
+// ═══════════════════════════════════════
+function renderCard5(){
+  const data=fd();
+  const modes=['Standard Class','First Class','Second Class','Same Day'];
+  const counts=modes.map(m=>data.filter(d=>d.smode===m).length);
+  const revs=modes.map(m=>sum(data.filter(d=>d.smode===m),'sales'));
+  makeChart('chart5',{type:'bar',data:{labels:modes.map(m=>m.replace(' Class','').replace('Standard','Std')),datasets:[{label:'Orders',data:counts,backgroundColor:'#1a6640',borderRadius:4},{label:'Revenue',data:revs,backgroundColor:'#AAFF00',borderRadius:4}]},options:{responsive:true,maintainAspectRatio:false,scales:{x:{grid:{display:false},ticks:{font:{size:8}}},y:{ticks:{callback:v=>v>=1000?(v/1000)+'k':v,font:{size:9}},grid:{color:'#1a1a1a'}}},plugins:{legend:{position:'bottom',labels:{font:{size:9}}}}}});
+}
+
+// ═══════════════════════════════════════
+// CARD 6: MY SALES BAR + SPARKLINE
+// ═══════════════════════════════════════
+function renderCard6(){
+  const yr=filters.saleyear;
+  const data=fd().filter(d=>getYear(d)===yr);
+  const mVals=months.map((_,i)=>sum(data.filter(d=>getMonth(d)===i),'sales'));
+  const pVals=months.map((_,i)=>sum(data.filter(d=>getMonth(d)===i),'profit'));
+  makeChart('chart6',{type:'bar',data:{labels:months,datasets:[{label:'Sales',data:mVals,backgroundColor:'#AAFF00',borderRadius:4}]},options:{responsive:true,maintainAspectRatio:false,scales:{x:{grid:{display:false},ticks:{font:{size:9}}},y:{ticks:{callback:v=>fmt(v),font:{size:9}},grid:{color:'#1a1a1a'}}},plugins:{legend:{display:false}}}});
+  makeChart('chart6spark',{type:'line',data:{labels:months,datasets:[{data:pVals,fill:true,backgroundColor:'rgba(46,204,113,0.15)',borderColor:'#2ECC71',borderWidth:1.5,tension:.4,pointRadius:0}]},options:{responsive:true,maintainAspectRatio:false,scales:{x:{display:false},y:{display:false}},plugins:{legend:{display:false}}}});
+}
+
+// ═══════════════════════════════════════
+// CARD 7: SEGMENTS
+// ═══════════════════════════════════════
+function renderCard7(){
+  const data=fd();
+  const total=data.length||1;
+  const segs=[{n:'Consumer',c:'#AAFF00'},{n:'Corporate',c:'#2ECC71'},{n:'Home Office',c:'#1a6640'}];
+  const segEl=document.getElementById('segmentBars');
+  segEl.innerHTML=segs.map(s=>{
+    const cnt=data.filter(d=>d.seg===s.n).length;
+    const p=(cnt/total*100).toFixed(0);
+    return `<div class="progress-row"><div class="progress-label"><span>${s.n}</span><span>${p}%</span></div><div class="progress-bar"><div class="progress-fill" style="width:${p}%;background:${s.c}"></div></div></div>`;
+  }).join('');
+  const pays=[{n:'Online',k:'Online'},{n:'Cards',k:'Cards'},{n:'COD',k:'COD'}];
+  document.getElementById('paymentSplit').innerHTML=pays.map(p=>{
+    const cnt=data.filter(d=>d.pay===p.k).length;
+    return `<div class="kpi-pill"><strong>${(cnt/total*100).toFixed(0)}%</strong> ${p.n}</div>`;
+  }).join('');
+}
+
+// ═══════════════════════════════════════
+// CARD 8: GAUGE (Canvas)
+// ═══════════════════════════════════════
+function renderCard8(){
+  const data=fd();
+  const totalS=sum(data,'sales');
+  const totalP=sum(data,'profit');
+  const rate=totalS?totalP/totalS:0;
+  const can=document.getElementById('gaugeCanvas');
+  const ctx=can.getContext('2d');
+  const w=can.width,h=can.height,cx=w/2,cy=h/2;
+  ctx.clearRect(0,0,w,h);
+  const lines=60;
+  for(let i=0;i<lines;i++){
+    const ang=(i/lines)*Math.PI*2-Math.PI/2;
+    const baseH=20+Math.random()*30;
+    const pH=baseH*(0.5+rate*4);
+    const innerR=50;const outerR=innerR+Math.min(pH,55);
+    ctx.beginPath();
+    ctx.moveTo(cx+Math.cos(ang)*innerR,cy+Math.sin(ang)*innerR);
+    ctx.lineTo(cx+Math.cos(ang)*outerR,cy+Math.sin(ang)*outerR);
+    const intensity=0.3+0.7*(i/lines);
+    ctx.strokeStyle=`rgba(170,255,0,${intensity})`;
+    ctx.lineWidth=2;ctx.lineCap='round';ctx.stroke();
+  }
+  countUp(document.getElementById('gaugePct'),Math.round(rate*1000)/10,'','%',300);
+  document.getElementById('gaugeAmt').textContent=fmt(totalP);
+}
+
+// ═══════════════════════════════════════
+// CARD 9: MULTI-LINE
+// ═══════════════════════════════════════
+function renderCard9(){
+  const data=fd();
+  const qSales=quarters.map((_,i)=>sum(data.filter(d=>getQ(d)===i),'sales'));
+  const qProfit=quarters.map((_,i)=>sum(data.filter(d=>getQ(d)===i),'profit'));
+  const qQty=quarters.map((_,i)=>sum(data.filter(d=>getQ(d)===i),'qty'));
+  makeChart('chart9',{type:'line',data:{labels:quarters,datasets:[
+    {label:'Sales',data:qSales,borderColor:'#AAFF00',backgroundColor:'rgba(170,255,0,.1)',fill:true,tension:.4,pointRadius:3,borderWidth:2},
+    {label:'Profit',data:qProfit,borderColor:'#2ECC71',backgroundColor:'rgba(46,204,113,.1)',fill:true,tension:.4,pointRadius:3,borderWidth:2},
+    {label:'Quantity',data:qQty,borderColor:'#1a6640',tension:.4,pointRadius:3,borderWidth:2,yAxisID:'y1'}
+  ]},options:{responsive:true,maintainAspectRatio:false,scales:{x:{grid:{color:'#1a1a1a'},ticks:{font:{size:9}}},y:{ticks:{callback:v=>fmt(v),font:{size:9}},grid:{color:'#1a1a1a'}},y1:{position:'right',ticks:{font:{size:9}},grid:{display:false}}},plugins:{legend:{position:'bottom',labels:{font:{size:9}}}}}});
+  const last=qSales[qSales.length-1]||0;
+  const prev=qSales[qSales.length-2]||1;
+  document.getElementById('kpi9a').textContent=fmt(last);
+  document.getElementById('kpi9b').textContent=(prev?((last-prev)/prev*100).toFixed(1):0)+'%';
+}
+
+// ═══════════════════════════════════════
+// CARD 10: SCATTER
+// ═══════════════════════════════════════
+function renderCard10(){
+  const data=fd();
+  const regionColors={East:'#AAFF00',West:'#2ECC71',Central:'#20B2AA',South:'#FFD700'};
+  const datasets=Object.keys(regionColors).map(r=>{
+    const rd=data.filter(d=>d.region===r);
+    return{label:r,data:rd.map(d=>({x:d.sales,y:d.profit})),backgroundColor:regionColors[r]+'99',borderColor:regionColors[r],pointRadius:5,pointHoverRadius:8};
+  });
+  makeChart('chart10',{type:'scatter',data:{datasets},options:{responsive:true,maintainAspectRatio:false,scales:{x:{title:{display:true,text:'Sales',font:{size:9}},ticks:{callback:v=>fmt(v),font:{size:8}},grid:{color:'#1a1a1a'}},y:{title:{display:true,text:'Profit',font:{size:9}},ticks:{callback:v=>fmt(v),font:{size:8}},grid:{color:'#1a1a1a'}}},plugins:{legend:{position:'bottom',labels:{font:{size:9}}},tooltip:{callbacks:{label:ctx=>ctx.dataset.label+' | Sales: '+fmt(ctx.parsed.x)+' | Profit: '+fmt(ctx.parsed.y)}}}}});
+  const totalS=sum(data,'sales');
+  document.getElementById('kpi10a').textContent=fmt(totalS/24);
+  document.getElementById('kpi10b').textContent=fmt(totalS);
+}
+
+// ═══════════════════════════════════════
+// RENDER ALL
+// ═══════════════════════════════════════
+function refreshDashboard(){
+  renderCard1();renderCard2();renderCard3();renderCard4();renderCard5();
+  renderCard6();renderCard7();renderCard8();renderCard9();renderCard10();
+}
+
+// FILTER PILL CLICKS
+document.querySelectorAll('.filter-pills').forEach(group=>{
+  group.querySelectorAll('.pill').forEach(pill=>{
+    pill.addEventListener('click',()=>{
+      group.querySelectorAll('.pill').forEach(p=>p.classList.remove('active'));
+      pill.classList.add('active');
+      const fKey=group.dataset.filter;
+      filters[fKey]=pill.dataset.val;
+      refreshDashboard();
+    });
+  });
+});
+
+// TOGGLE SWITCHES
+document.querySelectorAll('.toggle input').forEach(t=>{
+  t.addEventListener('change',()=>{
+    const tog=t.dataset.toggle;
+    if(['online','cod','cards'].includes(tog))renderCard3();
+    if(['returns','negatives','tax'].includes(tog))renderCard2();
+  });
+});
+
+// MODAL
+const modal=document.getElementById('modal');
+const modalChart=document.getElementById('modalChart');
+const modalTitle=document.getElementById('modalTitle');
+let modalChartInstance=null;
+document.querySelectorAll('.card').forEach(card=>{
+  card.addEventListener('click',e=>{
+    if(e.target.closest('.toggle')||e.target.closest('.btn')||e.target.closest('.pill'))return;
+    const cn=card.querySelector('.card-title')?.textContent||'Chart';
+    modalTitle.textContent=cn;
+    modal.classList.add('show');
+    // Clone chart to modal
+    setTimeout(()=>{
+      const origCanvas=card.querySelector('canvas');
+      if(!origCanvas)return;
+      const origId=origCanvas.id;
+      if(charts[origId]){
+        if(modalChartInstance)modalChartInstance.destroy();
+        const cfg=JSON.parse(JSON.stringify(charts[origId].config));
+        cfg.options=cfg.options||{};
+        cfg.options.responsive=true;
+        cfg.options.maintainAspectRatio=false;
+        modalChartInstance=new Chart(modalChart,cfg);
+      }
+    },100);
+  });
+});
+document.getElementById('modalClose').addEventListener('click',()=>{modal.classList.remove('show');if(modalChartInstance){modalChartInstance.destroy();modalChartInstance=null}});
+modal.addEventListener('click',e=>{if(e.target===modal){modal.classList.remove('show');if(modalChartInstance){modalChartInstance.destroy();modalChartInstance=null}}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&modal.classList.contains('show')){modal.classList.remove('show');if(modalChartInstance){modalChartInstance.destroy();modalChartInstance=null}}});
+
+// INIT
+refreshDashboard();
+</script>
+</body>
+</html>
